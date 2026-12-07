@@ -16,7 +16,7 @@ Rules and file-format notes: see README.md ("How it works").
 """
 import base64, csv, html, io, itertools, json, re, uuid, zipfile
 
-ENGINE_VERSION = "0.1.0"
+ENGINE_VERSION = "0.2.0"
 SUPPORTED_SCHEMA = {"29"}
 
 DIMS = ['Entity', 'Department', 'Location', 'Event', 'Projects', 'Account', 'MIS', 'Future']
@@ -753,6 +753,73 @@ class ReportProject:
 <div class="title">{title}</div>
 <table><tr><th class="band"></th><th class="band" colspan="{len(self.preview_headers)}">Preview values from Excel</th></tr>
 <tr><th>Type</th>{hdr}</tr>{body}</table></div></div>"""
+
+
+    # ---------------------------------------------------------------- helpers for Simple mode
+    def usable_sheets(self):
+        """Sheets that look like GL working papers (have the Company / Department ... header row)."""
+        out = []
+        for s in self.paper.sheets():
+            try:
+                f, v, cols, head, label_col = self.paper.open(s)
+                n = sum(1 for r in range(head + 1, f.max_row + 1) if f.cell(r, cols['Department']).value not in (None, ''))
+                if n:
+                    out.append({'sheet': s, 'lines': n})
+            except EngineError:
+                pass
+        return out
+
+    def suggest_columns(self, sheet):
+        """Pick the GL formula column and 4 preview columns automatically.
+        Returns (value_col, 'A,B,C,D'): the block of up to 4 adjacent GL columns holding the biggest numbers."""
+        from openpyxl.utils import get_column_letter
+        f, v, cols, head, label_col = self.paper.open(sheet)
+        count, size = {}, {}
+        for r in range(head + 1, min(f.max_row, head + 400) + 1):
+            for c in range(label_col + 1, label_col + 30):
+                x = f.cell(r, c).value
+                if isinstance(x, str) and 'Get_Balance' in x:
+                    count[c] = count.get(c, 0) + 1
+                    y = v.cell(r, c).value
+                    size[c] = size.get(c, 0) + (abs(y) if isinstance(y, (int, float)) else 0)
+        if not count:                                   # snapshot workbook: values only -> use numeric columns
+            for r in range(head + 1, min(f.max_row, head + 400) + 1):
+                if f.cell(r, cols['Department']).value in (None, ''):
+                    continue
+                for c in range(label_col + 1, label_col + 30):
+                    y = v.cell(r, c).value
+                    if isinstance(y, (int, float)):
+                        count[c] = count.get(c, 0) + 1
+                        size[c] = size.get(c, 0) + abs(y)
+        if not count:
+            raise EngineError('No GL values found to the right of the labels on this sheet.')
+        top = max(count.values())
+        gl = sorted(c for c, n in count.items() if n >= top * 0.5)
+        groups, cur = [], []
+        for c in gl:
+            if cur and c != cur[-1] + 1:
+                groups.append(cur); cur = []
+            cur.append(c)
+        if cur:
+            groups.append(cur)
+        best = max(groups, key=lambda g: (sum(size.get(c, 0) for c in g[:4]), -g[0]))[:4]
+        return get_column_letter(best[0]), ','.join(get_column_letter(c) for c in best)
+
+    def auto_generate(self, sheet):
+        """Simple mode: generate with automatic columns; ratio / cross-sheet lines are left out automatically."""
+        vc, pc = self.suggest_columns(sheet)
+        n = self.generate_lines(sheet, vc, pc)
+        return n, vc, pc
+
+    def auto_template(self):
+        """Simple mode: choose the first report in the template zip that works as a template."""
+        last = None
+        for n in list_reports(self.template_files):
+            try:
+                return self.select_template(n)
+            except EngineError as e:
+                last = e
+        raise last or EngineError('No usable report in the template zip.')
 
     # ---------------------------------------------------------------- project file (save / reopen edits)
     def to_json(self):

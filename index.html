@@ -66,23 +66,91 @@ table.lines input[type=text]{padding:4px 6px;font-size:13px}
 #preview-target{overflow:auto;max-height:70vh}
 .list{margin:8px 0 0;padding-left:18px;font-size:13px}.list li{margin:3px 0}
 .loading{position:fixed;inset:0;background:rgba(9,9,11,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9;font-size:15px}
+
+/* mode switch */
+.mode{display:flex;background:var(--bg-body);border:1px solid var(--border-color);border-radius:999px;padding:3px;margin-left:16px}
+.mode button{border:none;border-radius:999px;background:none;padding:6px 14px;color:var(--text-muted)}
+.mode button.on{background:var(--accent-primary);color:#fff}
+body.simple #advanced{display:none} body:not(.simple) #simple{display:none}
+/* simple mode */
+#simple{max-width:980px;margin:0 auto;padding:26px 20px}
+.s-msg{background:var(--bg-container);border:1px solid var(--border-color);border-radius:14px;padding:16px 20px;font-size:16px;margin-bottom:22px;display:flex;gap:12px;align-items:center}
+.s-msg i{font-size:26px;color:var(--accent-primary)}
+.step{background:var(--bg-container);border:1px solid var(--border-color);border-radius:18px;padding:22px 24px;margin-bottom:18px}
+.step.locked{opacity:.35;pointer-events:none}
+.step h2{margin:0 0 16px;font-size:20px;display:flex;align-items:center;gap:12px}
+.step h2 .n{width:36px;height:36px;border-radius:50%;background:var(--accent-primary);display:flex;align-items:center;justify-content:center;font-size:18px}
+.step.done h2 .n{background:var(--accent-success)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tile{border:2px dashed var(--border-color);border-radius:16px;padding:22px 14px;text-align:center;cursor:pointer;transition:.15s}
+.tile:hover{border-color:var(--accent-primary);background:rgba(99,102,241,.06)}
+.tile.ok{border-style:solid;border-color:var(--accent-success);background:rgba(16,185,129,.07)}
+.tile i{font-size:40px;display:block;margin-bottom:8px}
+.tile b{font-size:16px;display:block}
+.tile small{color:var(--text-muted);display:block;margin-top:6px;word-break:break-all}
+.tile input{display:none}
+.sheets{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.sheet-btn{padding:18px;border-radius:14px;font-size:15px;justify-content:center;flex-direction:column}
+.sheet-btn small{color:var(--text-muted)} .sheet-btn.on{background:var(--accent-primary);border-color:var(--accent-primary)}
+.s-lines{max-height:420px;overflow:auto;border:1px solid var(--border-color);border-radius:12px}
+.s-line{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.05);font-size:15px;cursor:pointer}
+.s-line input{width:22px;height:22px;accent-color:var(--accent-success)}
+.s-line.off{opacity:.4;text-decoration:line-through}
+.s-line .v{margin-left:auto;font-family:'JetBrains Mono';font-size:13px;color:var(--text-muted)}
+.s-line.tot{font-weight:700}
+.big{font-size:18px;padding:16px 28px;border-radius:14px}
+.s-input{font-size:16px!important;padding:12px 14px!important}
 footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
 </style>
 </head>
-<body>
+<body class="simple">
 <div class="loading" id="loading"><i class="ph ph-spinner-gap" style="font-size:32px"></i>Starting the Python engine in your browser&hellip;<span style="color:var(--text-muted);font-size:12px">First load takes ~20 s. Your files never leave this page.</span></div>
 
 <header>
   <i class="ph-fill ph-table" style="font-size:24px;color:var(--accent-primary)"></i>
   <h1>EPM Report Builder</h1><span class="ver" id="ver"></span>
   <div id="status">Status: starting&hellip;</div>
+  <div class="mode"><button id="m-simple" onclick="setMode('simple')">Simple</button><button id="m-adv" onclick="setMode('advanced')">Advanced</button></div>
 </header>
+<div id="simple">
+  <div class="s-msg"><i class="ph-fill ph-hand-waving"></i><span id="s-msg">Hi! Follow the steps from top to bottom. Each box turns green when it is done.</span></div>
+
+  <div class="step" id="s1"><h2><span class="n">1</span> Add your 3 files</h2>
+    <div class="tiles">
+      <label class="tile" id="t-template"><i class="ph ph-file-zip"></i><b>Report to copy</b><small>a report exported from EPM (zip)</small><input type="file" id="s-template" accept=".zip"></label>
+      <label class="tile" id="t-metadata"><i class="ph ph-tree-structure"></i><b>Metadata</b><small>Export Metadata from EPM (zip)</small><input type="file" id="s-metadata" accept=".zip"></label>
+      <label class="tile" id="t-excel"><i class="ph ph-microsoft-excel-logo"></i><b>Your Excel</b><small>the working paper with the GL rows</small><input type="file" id="s-excel" accept=".xlsx,.xlsm"></label>
+    </div>
+  </div>
+
+  <div class="step locked" id="s2"><h2><span class="n">2</span> Pick the sheet</h2>
+    <div class="sheets" id="s-sheets"></div>
+  </div>
+
+  <div class="step locked" id="s3"><h2><span class="n">3</span> Check the lines</h2>
+    <p style="color:var(--text-muted);margin:-6px 0 12px">Untick anything you don't want in the report. That's it.</p>
+    <div class="s-lines" id="s-lines"></div>
+    <details style="margin-top:14px"><summary style="cursor:pointer;color:var(--text-muted)">Show how the report will look</summary><div id="s-preview" style="margin-top:10px;overflow:auto"></div></details>
+  </div>
+
+  <div class="step locked" id="s4"><h2><span class="n">4</span> Name it and download</h2>
+    <label class="f" style="font-size:14px">Report name</label><input type="text" class="s-input" id="s-name" placeholder="e.g. VSM PC Matrix FnB Revenue">
+    <label class="f" style="font-size:14px">Folder in EPM</label><input type="text" class="s-input" id="s-folder">
+    <div style="margin-top:18px"><button class="btn-green big" py-click="s_download"><i class="ph-bold ph-download-simple"></i> Download report</button></div>
+    <div id="s-done" style="margin-top:16px;display:none" class="s-msg"><i class="ph-fill ph-check-circle" style="color:var(--accent-success)"></i>
+      <span>Done! In EPM: <b>Tools &rarr; Migration &rarr; Upload</b> this zip &rarr; <b>Import</b>. Try it in a test environment first. Then open the report and check the numbers match your Excel.</span></div>
+  </div>
+  <p style="text-align:center;color:var(--text-muted);font-size:13px">Need more control? Switch to <b>Advanced</b> at the top right.</p>
+</div>
+
+<div id="advanced">
 <div class="tabs">
   <button class="tab-btn active" onclick="switchTab('tab-files',this)"><i class="ph ph-folder-open"></i> 1. Files</button>
   <button class="tab-btn" onclick="switchTab('tab-lines',this)"><i class="ph ph-rows"></i> 2. Lines</button>
   <button class="tab-btn" onclick="switchTab('tab-preview',this)"><i class="ph ph-eye"></i> 3. Preview</button>
   <button class="tab-btn" onclick="switchTab('tab-export',this)"><i class="ph ph-package"></i> 4. Export</button>
   <button class="tab-btn" onclick="switchTab('tab-tieout',this)"><i class="ph ph-scales"></i> 5. Tie-out</button>
+  <button class="tab-btn" onclick="switchTab('tab-settings',this)"><i class="ph ph-gear"></i> Settings</button>
   <button class="tab-btn" onclick="switchTab('tab-console',this)"><i class="ph ph-terminal-window"></i> Console</button>
 </div>
 
@@ -100,8 +168,6 @@ footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
       <h3><i class="ph ph-tree-structure"></i> Metadata export</h3>
       <p class="hint">Application → Export Metadata (zip of dimension CSVs). Used to find member IDs and check they exist.</p>
       <input type="file" id="f-metadata" accept=".zip">
-      <label class="f">Cube (plan type)</label><input type="text" id="cube" value="RevOpex">
-      <label class="f">Companies on separate ledgers (left out when Company = %)</label><input type="text" id="ledger" value="C_13, C_18, C_19">
       <div id="metadata-info" class="hint" style="margin-top:8px"></div>
     </div>
     <div class="card">
@@ -201,11 +267,29 @@ footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
   <div id="tieout-result"></div>
 </div>
 
+<!-- SETTINGS -->
+<div id="tab-settings" class="tab-content">
+  <div class="grid2">
+    <div class="card">
+      <h3><i class="ph ph-gear"></i> Application settings</h3>
+      <p class="hint">Used by both Simple and Advanced mode. Load the metadata again after changing the cube.</p>
+      <label class="f">Cube (plan type) the report reads from</label><input type="text" id="cube" value="RevOpex">
+      <label class="f">Companies on separate ledgers (left out when Company = %)</label><input type="text" id="ledger" value="C_13, C_18, C_19">
+    </div>
+    <div class="card">
+      <h3><i class="ph ph-toggle-left"></i> Mode</h3>
+      <p class="hint"><b>Simple</b>: 4 steps, everything detected automatically. <b>Advanced</b>: every option (columns, rows to skip, overrides, editing filters and formulas, tie-out). Your choice is remembered in this browser.</p>
+      <button onclick="setMode('simple')">Use Simple</button> <button onclick="setMode('advanced')">Use Advanced</button>
+    </div>
+  </div>
+</div>
+
 <!-- CONSOLE -->
 <div id="tab-console" class="tab-content">
   <textarea id="console-output" readonly></textarea>
 </div>
 
+</div><!-- /advanced -->
 <footer>Runs entirely in your browser &middot; no files are uploaded &middot; <span id="ver2"></span></footer>
 
 <script>
@@ -215,6 +299,13 @@ function switchTab(id, btn){
   document.getElementById(id).classList.add('active'); btn.classList.add('active');
 }
 function pickLine(id){ window.__pick && window.__pick(id); }
+function setMode(m){
+  document.body.classList.toggle('simple', m==='simple');
+  document.getElementById('m-simple').classList.toggle('on', m==='simple');
+  document.getElementById('m-adv').classList.toggle('on', m!=='simple');
+  try{ localStorage.setItem('erb-mode', m); }catch(e){}
+}
+(function(){ let m='simple'; try{ m=localStorage.getItem('erb-mode')||'simple'; }catch(e){} setMode(m); })();
 </script>
 
 <py-config>
@@ -535,6 +626,106 @@ async def run_tieout(evt):
             + "".join(rows) + "</tbody></table></div></div>")
         log(f"Tie-out: {r['compared']} lines, {r['diffs']} difference(s).")
     except Exception as e: log(f"Tie-out: {e}", True)
+
+# ---------------------------------------------------------------- SIMPLE MODE
+s_state = {"template": False, "metadata": False, "excel": False, "sheet": None}
+def say(msg): el("s-msg").innerHTML = msg; print("[simple] " + re.sub("<[^>]+>", "", msg))
+def step(n, state):
+    s = el(f"s{n}")
+    s.classList.toggle("locked", state == "locked"); s.classList.toggle("done", state == "done")
+
+def s_files_ready():
+    if all(s_state[k] for k in ("template", "metadata", "excel")):
+        step(1, "done"); step(2, "open")
+        sheets = P.usable_sheets()
+        if not sheets:
+            say("I couldn't find a sheet with GL rows (Company / Department columns) in this Excel."); return
+        el("s-sheets").innerHTML = "".join(
+            f"<button class='sheet-btn' data-sheet='{esc(x['sheet'])}'><b>{esc(x['sheet'])}</b><small>{x['lines']} rows</small></button>" for x in sheets)
+        say("Great, all 3 files are in. <b>Now pick the sheet</b> you want as a report.")
+
+async def s_load(evt, kind):
+    tile = el("t-" + kind)
+    try:
+        data, name = await read_file("s-" + kind)
+        if not data: return
+        say(f"Reading <b>{esc(name)}</b>&hellip;")
+        if kind == "template":
+            P.load_template(data); d = P.auto_template()
+            el("s-folder").value = d["folder"]; el("rep-folder").value = d["folder"]
+        elif kind == "metadata":
+            P.ledger_companies = [c.strip() for c in el("ledger").value.split(",") if c.strip()]
+            P.load_metadata(data, el("cube").value.strip() or "RevOpex")
+        else:
+            P.load_excel(data)
+        s_state[kind] = True
+        tile.classList.add("ok"); tile.querySelector("small").innerText = name
+        say(f"Got <b>{esc(name)}</b>. " + ("" if all(s_state[k] for k in ("template","metadata","excel")) else "Add the other files too."))
+        s_files_ready()
+    except Exception as e:
+        tile.classList.remove("ok"); s_state[kind] = False
+        say(f"&#9888; That file didn't work: {esc(e)}")
+
+async def s_template(evt): await s_load(evt, "template")
+async def s_metadata(evt): await s_load(evt, "metadata")
+async def s_excel(evt): await s_load(evt, "excel")
+
+def s_pick_sheet(evt):
+    btn = evt.target.closest("[data-sheet]")
+    if not btn: return
+    sheet = btn.dataset.sheet
+    for b in document.querySelectorAll(".sheet-btn"): b.classList.remove("on")
+    btn.classList.add("on")
+    try:
+        say(f"Building the lines for <b>{esc(sheet)}</b>&hellip;")
+        n, vc, pc = P.auto_generate(sheet)
+        P.title = sheet
+        el("value-col").value = vc; el("preview-cols").value = pc; el("rep-title").value = sheet
+        if not el("s-name").value: el("s-name").value = sheet.replace("W.P - ", "").strip()
+        step(2, "done"); step(3, "open"); step(4, "open")
+        s_render(); render_lines(); render_preview(None)
+        left = sum(1 for l in P.lines if not l["include"])
+        say(f"<b>{n} lines</b> found. Untick any you don't want, then go to step 4." + (f" ({left} line(s) were left out automatically because they use maths the report can't do.)" if left else ""))
+    except Exception as e:
+        say(f"&#9888; Couldn't read that sheet: {esc(e)}")
+
+def s_render():
+    vals = P.line_values()
+    rows = []
+    for l in P.lines:
+        if l["kind"] == "blank": continue
+        v = vals.get(l["id"], [0])
+        rows.append(f"<label class='s-line {'tot' if l['bold'] else ''} {'' if l['include'] else 'off'}' data-id='{l['id']}'>"
+                    f"<input type='checkbox' {'checked' if l['include'] else ''}><span>{esc(l['label'])}</span>"
+                    f"<span class='v'>{fmtnum(v[0]) if v else ''}</span></label>")
+    el("s-lines").innerHTML = "".join(rows)
+    th = {"band": "#343f4e", "sub": "#7f7f7f", "total_bg": "#f2f2f2"}
+    el("s-preview").innerHTML = P.preview_html(True, False, th)
+
+def s_toggle(evt):
+    if evt.target.tagName != "INPUT": return
+    lab = evt.target.closest("[data-id]")
+    l = P.find(int(lab.dataset.id))
+    snapshot(); l["include"] = bool(evt.target.checked)
+    s_render(); render_lines()
+
+def s_download(evt):
+    name = el("s-name").value.strip()
+    if not name:
+        say("Give the report a <b>name</b> first (step 4)."); return
+    try:
+        data, s = P.build_zip(name, el("s-folder").value, P.title)
+        download(data, f"{name}.zip", "application/zip")
+        el("s-done").style.display = "flex"; step(4, "done")
+        say(f"&#127881; <b>{esc(name)}.zip</b> downloaded. Follow the green box in step 4 to import it.")
+    except Exception as e:
+        say(f"&#9888; Not built: {esc(e)}")
+
+el("s-template").addEventListener("change", create_proxy(s_template))
+el("s-metadata").addEventListener("change", create_proxy(s_metadata))
+el("s-excel").addEventListener("change", create_proxy(s_excel))
+el("s-sheets").addEventListener("click", create_proxy(s_pick_sheet))
+el("s-lines").addEventListener("change", create_proxy(s_toggle))
 
 # ---------------------------------------------------------------- wiring
 el("f-template").addEventListener("change", create_proxy(on_template))

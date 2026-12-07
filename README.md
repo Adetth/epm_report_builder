@@ -16,7 +16,12 @@ Runs **entirely in your browser** (Python via PyScript / Pyodide). Your template
 | **Metadata export** (zip) | Application → Overview → Export Metadata (all dimensions, CSV). Used for member IDs and validity. |
 | **GL working paper** (xlsx) | The Excel with Get_Balance-style rows: Company, Department, Location, Event, Project, Natural Account, MIS, Future + a label. |
 
-## Steps
+## Two modes
+
+- **Simple** (default): 1) add the 3 files, 2) pick the sheet, 3) untick lines you don't want, 4) name it and download. Columns, template and sheet layout are detected automatically.
+- **Advanced**: switch at the top right. Every option: columns, rows to skip, entity overrides, editing filters and formulas, preview colours, tie-out, Settings.
+
+## Steps (Advanced mode)
 
 1. **Files** — load the three files, pick the sheet, click *Generate lines from sheet*.
 2. **Lines** — every report line in one table: include/leave out, rename, bold, move up/down, delete, add data / formula / subtotal / blank lines. Click a line's definition to edit its filters (same syntax as the GL sheet) or formula (`#12-(#13+#14)`). Warnings show what to check.
