@@ -63,7 +63,9 @@ table.lines input[type=text]{padding:4px 6px;font-size:13px}
 .w{color:var(--accent-warning);cursor:help}
 .editor-dims{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 #console-output{width:100%;height:60vh;background:#000;color:#a3e635;font:12px 'JetBrains Mono';border-radius:10px;padding:12px}
-#preview-target{overflow:auto;max-height:70vh}
+#preview-target{overflow:auto;padding-bottom:20px}
+.k-combo{color:#6ee7b7}
+.zoom{display:inline-flex;gap:4px;align-items:center}
 .list{margin:8px 0 0;padding-left:18px;font-size:13px}.list li{margin:3px 0}
 .loading{position:fixed;inset:0;background:rgba(9,9,11,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9;font-size:15px}
 
@@ -223,8 +225,9 @@ footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
     <span>Sub-header <input type="color" id="pv-sub" value="#7f7f7f"></span>
     <span>Totals <input type="color" id="pv-tot" value="#f2f2f2"></span>
     <button class="btn-primary" py-click="render_preview"><i class="ph ph-arrows-clockwise"></i> Refresh</button>
+    <span class="zoom">Zoom <button class="btn-small" onclick="zoomPv(-0.1)">&minus;</button><span id="zoom-val">100%</span><button class="btn-small" onclick="zoomPv(0.1)">+</button><button class="btn-small" onclick="zoomPv(0)">Reset</button></span>
   </div>
-  <p class="hint" style="color:var(--text-muted);font-size:12px;margin:0 0 10px">Numbers come from the Excel (the GL values), so after importing, the EPM report should show the same figures. Colours here are preview only in v0.1 &mdash; the exported report keeps the template's colours.</p>
+  <p class="hint" style="color:var(--text-muted);font-size:12px;margin:0 0 10px">Numbers come from the Excel (the GL values), so after importing, the EPM report should show the same figures. Colours here are preview only &mdash; the exported report keeps the template's colours. <b>Click any line</b> to edit it. The page scrolls; the column headers stay visible.</p>
   <div id="preview-target"></div>
 </div>
 
@@ -300,6 +303,10 @@ function switchTab(id, btn){
   document.getElementById(id).classList.add('active'); btn.classList.add('active');
 }
 function pickLine(id){ window.__pick && window.__pick(id); }
+let _zoom=1;
+function zoomPv(d){ _zoom = d===0 ? 1 : Math.min(2, Math.max(0.5, Math.round((_zoom+d)*10)/10));
+  document.getElementById('preview-target').style.setProperty('--zoom', _zoom);
+  document.getElementById('zoom-val').innerText = Math.round(_zoom*100)+'%'; }
 function setMode(m){
   document.body.classList.toggle('simple', m==='simple');
   document.getElementById('m-simple').classList.toggle('on', m==='simple');
@@ -463,6 +470,12 @@ def _generate_lines(evt):
                 r, m = part.split("=", 1); ov[int(r)] = m.strip()
         lr = el("last-row").value
         snapshot()
+        if P.sheet_kind(el("sheet-select").value) == "summary":
+            n = P.generate_summary(el("sheet-select").value, (el("value-col").value or "").strip() or None, None)
+            P.title = el("sheet-select").value; selected = None
+            render_lines(); render_preview(None)
+            if not el("rep-title").value: el("rep-title").value = el("sheet-select").value
+            log(f"{n} lines generated from summary sheet '{P.sheet}' (links to other sheets followed)."); return
         n = P.generate_lines(el("sheet-select").value, el("value-col").value or "P", el("preview-cols").value or "P",
                              last_row=int(lr) if lr else None, skip_rows=parse_rows(el("skip-rows").value),
                              entity_overrides=ov)
@@ -490,6 +503,7 @@ def definition(l):
         return " · ".join(bits)
     if l["kind"] == "formula": return to_hash(l["formula"]) + (f"  ({esc(l['note'])})" if l.get("note") else "")
     if l["kind"] == "subtotal": return "sum of " + ", ".join(f"#{p}" for p in l["parts"])
+    if l["kind"] == "combo": return "= " + " ".join(("+ " if t["sign"] > 0 else "- ") + t["src"].replace("W.P - ", "") for t in l.get("terms", [])).lstrip("+ ") + (f"  ({esc(l['note'])})" if l.get("note") else "")
     return ""
 
 def render_lines():
@@ -567,6 +581,12 @@ def render_editor():
         h += f"<label class='f'>Adjustment (e.g. -#73 to subtract another line)</label><input type='text' id='ed-adjust' value='{esc(to_hash(l.get('adjust','')))}'>"
     elif l["kind"] == "formula":
         h += f"<label class='f'>Formula &mdash; use #id for lines, + - ( ) and numbers, e.g. #57-(#14+#15)</label><input type='text' id='ed-formula' value='{esc(to_hash(l['formula']))}'>"
+    elif l["kind"] == "combo":
+        h += "<p class='hint'>This line adds up rows from other sheets. Each row keeps its own GL filters:</p><table class='lines'><tr><th></th><th>Source row</th><th>Filters</th></tr>"
+        for t in l.get("terms", []):
+            fl = " · ".join(f"{k[:4]} {v}" for k, v in t["filters"].items() if v and v != "%")
+            h += f"<tr><td>{'+' if t['sign'] > 0 else '&minus;'}</td><td>{esc(t['src'])}</td><td class='def' style='max-width:600px'>{esc(fl)}{(' · Entity=' + esc(t['entity'])) if t['entity'] else ''}</td></tr>"
+        h += "</table><p class='hint'>To change what this line pulls, change the source sheet in Excel and regenerate, or add a data line instead.</p>"
     elif l["kind"] == "subtotal":
         h += f"<label class='f'>Lines to add up (#ids, comma separated)</label><input type='text' id='ed-parts' value='{esc(', '.join('#%d' % p for p in l['parts']))}'>"
     if l["warnings"] or l.get("note"):
@@ -618,6 +638,16 @@ def revalidate(evt):
     log(f"{len(errors)} error(s), {len(warns)} warning(s)." + (" " + errors[0] if errors else ""), bool(errors))
 
 # ---------------------------------------------------------------- preview / export / project
+def on_preview_click(evt):
+    global selected
+    tr = evt.target.closest("tr[data-id]")
+    if not tr: return
+    selected = int(tr.dataset.id)
+    render_lines()
+    btn = document.querySelectorAll(".tab-btn")[1]
+    window.switchTab("tab-lines", btn)
+    el("editor").scrollIntoView()
+
 def render_preview(evt):
     if not P.lines: return
     th = {"band": el("pv-band").value, "sub": el("pv-sub").value, "total_bg": el("pv-tot").value}
@@ -706,7 +736,7 @@ def s_files_ready():
         if not sheets:
             say("I couldn't find a sheet with GL rows (Company / Department columns) in this Excel."); return
         el("s-sheets").innerHTML = "".join(
-            f"<button class='sheet-btn' data-sheet='{esc(x['sheet'])}'><b>{esc(x['sheet'])}</b><small>{x['lines']} rows</small></button>" for x in sheets)
+            f"<button class='sheet-btn' data-sheet='{esc(x['sheet'])}'><b>{esc(x['sheet'])}</b><small>{'summary of other sheets' if x.get('kind') == 'summary' else str(x['lines']) + ' rows'}</small></button>" for x in sheets)
         say("Great, all 3 files are in. <b>Now pick the sheet</b> you want as a report.")
 
 async def s_load(evt, kind):
@@ -826,6 +856,7 @@ el("f-metadata").addEventListener("change", create_proxy(on_metadata))
 el("f-excel").addEventListener("change", create_proxy(on_excel))
 el("lines-body").addEventListener("change", create_proxy(on_lines_change))
 el("lines-body").addEventListener("click", create_proxy(on_lines_click))
+el("preview-target").addEventListener("click", create_proxy(on_preview_click))
 el("ver").innerText = "v" + E.ENGINE_VERSION; el("ver2").innerText = "engine v" + E.ENGINE_VERSION
 el("loading").style.display = "none"
 log("Ready. Load your three files on the Files tab.")

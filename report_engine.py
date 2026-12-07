@@ -16,7 +16,7 @@ Rules and file-format notes: see README.md ("How it works").
 """
 import base64, csv, html, io, itertools, json, re, uuid, zipfile
 
-ENGINE_VERSION = "0.2.1"
+ENGINE_VERSION = "0.3.0"
 SUPPORTED_SCHEMA = {"29"}
 
 DIMS = ['Entity', 'Department', 'Location', 'Event', 'Projects', 'Account', 'MIS', 'Future']
@@ -24,6 +24,7 @@ TOP = {'Entity': 'Total Entity', 'Department': 'Total Department', 'Projects': '
        'Event': 'Total Event', 'MIS': 'Total MIS', 'Account': '4000000', 'Location': 'Total Location',
        'Future': 'Total Future'}
 PFX = {'Entity': 'C_', 'Department': 'D_', 'Projects': 'P_', 'Event': 'E_', 'MIS': 'M_', 'Location': 'L_'}
+PARAM_LABELS = {'period', 'balance type', 'translated flag', 'currency', 'actual flag', 'budget encumbrance', 'ledger'}
 HEAD_NAMES = {'company': 'Entity', 'department': 'Department', 'location': 'Location', 'event': 'Event',
               'project': 'Projects', 'natural account': 'Account', 'mis': 'MIS', 'future': 'Future'}
 SEG_RE = re.compile(r'<(dataSegment|formulaSegment|textSegment|separatorSegment)\b[^>]*?(/>|>.*?</\1>)', re.S)
@@ -182,6 +183,26 @@ class WorkingPaper:
 
     def sheets(self):
         return self.wbf.sheetnames
+
+    def summary_layout(self, sheet):
+        """A summary sheet: header row with 'Type' and 'Q1', lines link to other sheets. Returns dict or None."""
+        if sheet not in self.wbf.sheetnames:
+            return None
+        f, v = self.wbf[sheet], self.wbv[sheet]
+        for r in range(1, 40):
+            cells = {str(f.cell(r, c).value or '').strip().lower(): c for c in range(1, 30)}
+            if 'type' in cells and 'q1' in cells:
+                links = {}
+                for rr in range(r + 1, min(f.max_row, r + 300) + 1):
+                    for c in range(cells['type'] + 1, cells['type'] + 25):
+                        x = f.cell(rr, c).value
+                        if isinstance(x, str) and x.startswith('=') and '!' in x and '[' not in x:
+                            links[c] = links.get(c, 0) + 1
+                if not links:
+                    return None
+                obj = cells.get('objective #') or cells.get('objective') or (cells['type'] - 1 if cells['type'] > 1 else None)
+                return {'f': f, 'v': v, 'head': r, 'label_col': cells['type'], 'obj_col': obj, 'links': links}
+        return None
 
     def open(self, sheet):
         if sheet not in self.wbf.sheetnames:
@@ -387,6 +408,9 @@ class ReportProject:
             if not label and not fml and f.cell(r, cols['Department']).value in (None, ''):
                 close()                                       # a blank Excel row ends a section
                 continue
+            dval = str(f.cell(r, cols['Department']).value or '').strip()
+            if dval and (not label or label.lower() in PARAM_LABELS):
+                continue                                  # GL settings block / unlabeled helper row
             if f.cell(r, cols['Department']).value not in (None, ''):
                 filt = {d: str(f.cell(r, c).value).strip() for d, c in cols.items() if f.cell(r, c).value is not None}
                 ln = self.new_line('data', label or f'Row {r}', filters=filt, excel_row=r, values=vals(r),
@@ -493,6 +517,13 @@ class ReportProject:
                 if not (l['filters'].get('Department') or '').strip():
                     l['warnings'].append('No Department filter')
                 tr.line(l['filters'], l['entity'], l['warnings'])
+            if l['kind'] == 'combo':
+                for w in l.get('src_warnings', []):
+                    l['warnings'].append(w)
+                for t in l.get('terms', []):
+                    tr.line(t['filters'], t['entity'], l['warnings'])
+                if not l.get('terms'):
+                    l['warnings'].append('no GL rows behind this line')
             if l['kind'] in ('formula',) or l.get('adjust'):
                 for ref in re.findall(r'\{(\d+)\}', (l['formula'] or '') + (l.get('adjust') or '')):
                     if int(ref) not in ids:
@@ -566,6 +597,22 @@ class ReportProject:
                 ix = add(None, proto)
                 pos[l['id']] = ix
                 later.append((ix, l, proto, f))
+            elif l['kind'] == 'combo':
+                parts = []
+                for term in l.get('terms', []):
+                    inc, exc = tr.line(term['filters'], term['entity'], [])
+                    xd = [d for d in DIMS if exc.get(d)]
+                    sub_terms = []
+                    for n in range(len(xd) + 1):
+                        for sub in itertools.combinations(xd, n):
+                            sel = {d: (exc[d] if d in sub else inc[d]) for d in DIMS}
+                            sub_terms.append(('-' if n % 2 else '+', add(data_seg(sel), 'data')))
+                    expr = ''.join(f'{sg}[{ix}]' for sg, ix in sub_terms).lstrip('+')
+                    parts.append(('+' if term['sign'] > 0 else '-') + (f'({expr})' if len(sub_terms) > 1 else expr))
+                f = ''.join(parts).lstrip('+') or '0'
+                ix = add(None, proto)
+                pos[l['id']] = ix
+                later.append((ix, l, proto, f))
             elif l['kind'] in ('formula', 'subtotal'):
                 ix = add(None, proto)
                 pos[l['id']] = ix
@@ -577,7 +624,9 @@ class ReportProject:
             return re.sub(r'\{(\d+)\}', lambda m: f'[{pos[int(m.group(1))]}]' if int(m.group(1)) in pos else '0', expr)
 
         for ix, l, proto, f in later:
-            if l['kind'] == 'data':
+            if l['kind'] == 'combo':
+                pass
+            elif l['kind'] == 'data':
                 if l.get('adjust'):
                     a = refs(l['adjust'])
                     f = f'({f}){a if a[:1] in "+-" else "+" + a}'
@@ -695,7 +744,7 @@ class ReportProject:
         n = len(self.preview_headers)
         inc = [l for l in self.lines if l['include']]
         for l in inc:
-            if l['kind'] == 'data':
+            if l['kind'] in ('data', 'combo'):
                 vals[l['id']] = [float(x or 0) for x in (l['values'] + [0] * n)[:n]]
 
         def ev(expr, k):
@@ -745,12 +794,14 @@ class ReportProject:
             cls = 'tot' if l['bold'] else ''
             tag = f' <span class="tag">{l["kind"]}</span>' if design else ''
             warn = f' <span class="warn" title="{_esc("; ".join(l["warnings"]))}">!</span>' if design and l['warnings'] else ''
-            body += f'<tr class="{cls}"><td class="lbl">{_esc(l["label"])}{tag}{warn}</td>' + ''.join(f'<td>{fmt(x)}</td>' for x in v) + '</tr>'
+            body += f'<tr class="{cls}" data-id="{l["id"]}"><td class="lbl">{_esc(l["label"])}{tag}{warn}</td>' + ''.join(f'<td>{fmt(x)}</td>' for x in v) + '</tr>'
         return f"""<div class="rpt" style="font-family:{th['font']}">
 <style>
 .rpt table{{border-collapse:collapse;min-width:640px;background:#fff;color:#000;font-size:13px}}
 .rpt .title{{font-weight:bold;font-family:Arial,sans-serif;font-size:15px;margin:6px 0 14px;color:#000}}
-.rpt th{{background:{th['sub']};color:#fff;padding:5px 10px;text-align:right}}
+.rpt th{{background:{th['sub']};color:#fff;padding:5px 10px;text-align:right;position:sticky;top:0;z-index:2}}
+.rpt tr:first-child th{{top:0}} .rpt tr:nth-child(2) th{{top:28px}}
+.rpt tbody tr[data-id]:hover td{{background:#eef2ff;cursor:pointer}}
 .rpt th.band{{background:{th['band']};text-align:center}}
 .rpt th:first-child{{text-align:center}}
 .rpt td{{padding:4px 10px;text-align:right;white-space:nowrap}}
@@ -762,9 +813,156 @@ class ReportProject:
 </style>
 <div style="background:#fff;padding:14px;border-radius:6px;display:inline-block">
 <div class="title">{title}</div>
-<table><tr><th class="band"></th><th class="band" colspan="{len(self.preview_headers)}">Preview values from Excel</th></tr>
+<table style="font-size:calc(13px * var(--zoom,1))"><tr><th class="band"></th><th class="band" colspan="{len(self.preview_headers)}">Preview values from Excel</th></tr>
 <tr><th>Type</th>{hdr}</tr>{body}</table></div></div>"""
 
+
+
+    # ---------------------------------------------------------------- summary sheets (lines that link to W.P tabs)
+    _TOK = re.compile(r"('[^']+'|[A-Za-z_][\w.]*)!\$?([A-Z]{1,3})\$?(\d+)|\$?([A-Z]{1,3})\$?(\d+)|([+\-()])|(\d+(?:\.\d+)?)")
+
+    def _gl_sheet(self, sheet):
+        cache = self.__dict__.setdefault('_gl_cache', {})
+        if sheet not in cache:
+            cache[sheet] = self.paper.open(sheet)
+        return cache[sheet]
+
+    def _resolve_row(self, sheet, col, row, sign, depth, warn, trail):
+        """Terms (sign, filters, entity, source) that make up sheet!col+row."""
+        key = (sheet, col, row)
+        if depth > 10 or key in trail:
+            warn.append(f'{sheet}!{col}{row}: links go too deep or loop - left out')
+            return []
+        trail = trail | {key}
+        try:
+            f, v, cols, head, label_col = self._gl_sheet(sheet)
+        except EngineError:
+            warn.append(f'"{sheet}" is not a GL sheet - {col}{row} left out')
+            return []
+        dept = f.cell(row, cols['Department']).value
+        fml = f.cell(row, col_idx(col)).value
+        if dept not in (None, '') and str(dept).strip().lower() != 'department':
+            filt = {d: str(f.cell(row, c).value).strip() for d, c in cols.items() if f.cell(row, c).value is not None}
+            lab = str(v.cell(row, label_col).value or '').strip()
+            ent = ''
+            if 'saudi' in lab.lower() and filt.get('Entity', '%') == '%':
+                ent = 'C_13'
+                warn.append(f'{sheet} row {row} "{lab}": treated as the SAR ledger (Entity C_13)')
+            terms = [(sign, filt, ent, f'{sheet}!{row}')]
+            if isinstance(fml, str) and 'Get_Balance' in fml:
+                rest = re.sub(r'-?_xll\.\w*Get_Balance\([^)]*\)|-?GLW_Get_Balance\([^)]*\)', '', fml.lstrip('=')).strip()
+                if rest and not re.fullmatch(r'\*\$?[A-Z]*\$?[\d.]+', rest):
+                    terms += self._resolve_expr(sheet, rest, sign, depth + 1, warn, trail)
+            return terms
+        if isinstance(fml, str) and fml.startswith('='):
+            return self._resolve_expr(sheet, fml[1:], sign, depth + 1, warn, trail)
+        if isinstance(fml, (int, float)) and abs(fml) >= 0.5:
+            warn.append(f'{sheet}!{col}{row} is a typed number, not a GL row - left out')
+        return []
+
+    def _resolve_expr(self, sheet, expr, sign, depth, warn, trail):
+        e = expr.replace('$', '').strip()
+        e = re.sub(r"SUM\((?:('[^']+'|[A-Za-z_][\w.]*)!)?([A-Z]{1,3})(\d+):([A-Z]{1,3})(\d+)\)",
+                   lambda m: '(' + '+'.join(f"{(m.group(1) + '!') if m.group(1) else ''}{m.group(2)}{r}"
+                                            for r in range(int(m.group(3)), int(m.group(5)) + 1)) + ')', e, flags=re.I)
+        if re.search(r'[*/]|IF|ROUND|#REF|\[', e, re.I):
+            warn.append(f'{sheet}: formula "{expr[:50]}" uses something the report cannot do - left out')
+            return []
+        terms, stack, cur, pending = [], [sign], sign, 1
+        for m in self._TOK.finditer(e):
+            sh, c1, r1, c2, r2, op, num = m.groups()
+            if op == '+':
+                pending = 1
+            elif op == '-':
+                pending = -1
+            elif op == '(':
+                stack.append(stack[-1] * pending); pending = 1
+            elif op == ')':
+                stack.pop() if len(stack) > 1 else None
+            elif num is not None:
+                if float(num) != 0:
+                    warn.append(f'{sheet}: constant {num} in a formula ignored')
+                pending = 1
+            else:
+                target = sh.strip("'") if sh else sheet
+                col, row = (c1, r1) if sh else (c2, r2)
+                terms += self._resolve_row(target, col, int(row), stack[-1] * pending, depth, warn, trail)
+                pending = 1
+        return terms
+
+    def generate_summary(self, sheet, value_col=None, preview_cols=None):
+        lay = self.paper.summary_layout(sheet)
+        if not lay:
+            raise EngineError(f'"{sheet}" is not a summary sheet (needs a Type / Q1 header and links to other sheets).')
+        from openpyxl.utils import get_column_letter
+        f, v, head, label_col, obj_col = lay['f'], lay['v'], lay['head'], lay['label_col'], lay['obj_col']
+        if not value_col:
+            top = max(lay['links'].values())
+            cols_ = sorted(c for c, n in lay['links'].items() if n >= top * 0.5)
+            groups, cur = [], []
+            for c in cols_:
+                if cur and c != cur[-1] + 1:
+                    groups.append(cur); cur = []
+                cur.append(c)
+            groups.append(cur)
+            def weight(g):
+                tot = 0
+                for c in g[:4]:
+                    for rr in range(head + 1, min(f.max_row, head + 300) + 1):
+                        x = v.cell(rr, c).value
+                        tot += abs(x) if isinstance(x, (int, float)) else 0
+                return tot
+            vcol = max(groups, key=weight)[0]
+            value_col = get_column_letter(vcol)
+        vc = col_idx(value_col)
+        pcols = ([c.strip().upper() for c in preview_cols.split(',')] if preview_cols
+                 else [get_column_letter(vc + k) for k in range(4)])
+        self.preview_headers = [str(f.cell(head, col_idx(c)).value or c) for c in pcols]
+        self.sheet = sheet
+        self._gl_cache = {}
+        lines, by_row = [], {}
+        for r in range(head + 1, f.max_row + 1):
+            lab = str(v.cell(r, label_col).value or '').strip()
+            obj = str(v.cell(r, obj_col).value or '').strip() if obj_col else ''
+            if lab.lower() == 'type' or obj.lower().startswith('objective'):
+                continue                                          # repeated header row
+            fml = f.cell(r, vc).value
+            if not lab or not (isinstance(fml, str) and fml.startswith('=')):
+                continue
+            label = f'{obj} {lab}'.strip() if obj and not obj.lower().startswith('*') else lab
+            vals = []
+            for c in pcols:
+                x = v.cell(r, col_idx(c)).value
+                vals.append(x if isinstance(x, (int, float)) else 0)
+            if '!' in fml:
+                warn = []
+                terms = self._resolve_expr(sheet, fml[1:], 1, 0, warn, frozenset())
+                ln = self.new_line('combo', label, excel_row=r, values=vals,
+                                   terms=[{'sign': sg, 'filters': fl, 'entity': en, 'src': src} for sg, fl, en, src in terms])
+                ln['src_warnings'] = warn
+                if not terms:
+                    ln['include'] = False
+                    ln['note'] = 'Nothing to pull: ' + ('; '.join(warn) or 'no GL rows behind this link')
+                ln['bold'] = bool(obj)
+            else:
+                ln = self.new_line('formula', label, formula=fml, excel_row=r, values=vals)
+                ln['bold'] = True
+            lines.append(ln)
+            by_row[r] = ln['id']
+        L = value_col.upper()
+        for ln in lines:
+            if ln['kind'] == 'formula':
+                ln['formula'] = self._excel_to_ref(ln['formula'], L, by_row, ln)
+        self.lines = lines
+        self.validate()
+        return len(lines)
+
+    def sheet_kind(self, sheet):
+        try:
+            self.paper.open(sheet)
+            return 'gl'
+        except EngineError:
+            return 'summary' if self.paper.summary_layout(sheet) else None
 
     # ---------------------------------------------------------------- helpers for Simple mode
     def usable_sheets(self):
@@ -773,11 +971,15 @@ class ReportProject:
         for s in self.paper.sheets():
             try:
                 f, v, cols, head, label_col = self.paper.open(s)
-                n = sum(1 for r in range(head + 1, f.max_row + 1) if str(f.cell(r, cols['Department']).value or '').strip().lower() not in ('', 'department'))
+                n = sum(1 for r in range(head + 1, f.max_row + 1)
+                        if str(f.cell(r, cols['Department']).value or '').strip().lower() not in ('', 'department')
+                        and str(v.cell(r, label_col).value or '').strip().lower() not in ('',) | PARAM_LABELS)
                 if n:
                     out.append({'sheet': s, 'lines': n})
             except EngineError:
-                pass
+                lay = self.paper.summary_layout(s)
+                if lay:
+                    out.append({'sheet': s, 'lines': sum(lay['links'].values()) // max(1, len(lay['links'])), 'kind': 'summary'})
         return out
 
     def suggest_columns(self, sheet):
@@ -818,6 +1020,11 @@ class ReportProject:
 
     def auto_generate(self, sheet):
         """Simple mode: generate with automatic columns; ratio / cross-sheet lines are left out automatically."""
+        if self.sheet_kind(sheet) == 'summary':
+            n = self.generate_summary(sheet)
+            vc = ''
+            pc = ','.join(self.preview_headers)
+            return n, vc, pc
         vc, pc = self.suggest_columns(sheet)
         n = self.generate_lines(sheet, vc, pc)
         return n, vc, pc
@@ -846,12 +1053,23 @@ class ReportProject:
 def tieout(export_bytes, paper, sheet, value_cols, export_offset=0, tolerance=5.0):
     """Compare a report's Excel export with the source tab. Returns dict with rows and summary."""
     import openpyxl
-    f, v, cols, head, label_col = paper.open(sheet)
+    obj_col = None
+    try:
+        f, v, cols, head, label_col = paper.open(sheet)
+    except EngineError:
+        lay = paper.summary_layout(sheet)
+        if not lay:
+            raise
+        f, v, head, label_col, obj_col = lay['f'], lay['v'], lay['head'], lay['label_col'], lay['obj_col']
     vc = [c.strip().upper() for c in value_cols.split(',') if c.strip()]
     src = {}
     for r in range(head + 1, f.max_row + 1):
         x = v.cell(r, label_col).value
         lab = str(x).strip() if x not in (None, '') else ''
+        if obj_col:
+            o = str(v.cell(r, obj_col).value or '').strip()
+            if o and not o.lower().startswith(('objective', '*')):
+                lab = f'{o} {lab}'.strip()
         if not lab:
             continue
         vals = [v.cell(r, col_idx(c)).value for c in vc]
