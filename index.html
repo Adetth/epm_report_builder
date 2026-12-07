@@ -100,11 +100,12 @@ body.simple #advanced{display:none} body:not(.simple) #simple{display:none}
 .s-line.tot{font-weight:700}
 .big{font-size:18px;padding:16px 28px;border-radius:14px}
 .s-input{font-size:16px!important;padding:12px 14px!important}
+@keyframes spin{to{transform:rotate(360deg)}} .spin{animation:spin 1s linear infinite}
 footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
 </style>
 </head>
 <body class="simple">
-<div class="loading" id="loading"><i class="ph ph-spinner-gap" style="font-size:32px"></i>Starting the Python engine in your browser&hellip;<span style="color:var(--text-muted);font-size:12px">First load takes ~20 s. Your files never leave this page.</span></div>
+<div class="loading" id="loading"><i class="ph ph-spinner-gap spin" style="font-size:44px;color:var(--accent-primary)"></i><span id="loading-text">Starting the Python engine in your browser&hellip;</span><span id="loading-sub" style="color:var(--text-muted);font-size:12px">First load takes ~20 s. Your files never leave this page.</span></div>
 
 <header>
   <i class="ph-fill ph-table" style="font-size:24px;color:var(--accent-primary)"></i>
@@ -319,6 +320,16 @@ import sys, io, re, json, copy
 from pyscript import document, window
 from pyodide.ffi import to_js, create_proxy
 import report_engine as E
+import asyncio
+
+async def busy_on(msg, sub=''):
+    el('loading-text').innerText = msg
+    el('loading-sub').innerText = sub
+    el('loading').style.display = 'flex'
+    await asyncio.sleep(0.06)          # let the browser draw the spinner before Python starts working
+
+def busy_off():
+    el('loading').style.display = 'none'
 
 class DOMConsole:
     def write(self, msg):
@@ -359,6 +370,15 @@ def download(data, name, mime):
 
 # ---------------------------------------------------------------- files
 async def on_template(evt):
+    await busy_on('Opening the template report...', '')
+    try:
+        r = _on_template(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+async def _on_template(evt):
     try:
         data, name = await read_file("f-template")
         if not data: return
@@ -377,6 +397,15 @@ def on_template_pick(evt):
     except Exception as e: log(f"Template: {e}", True)
 
 async def on_metadata(evt):
+    await busy_on('Reading the metadata export...', 'Large applications can take 10-20 seconds.')
+    try:
+        r = _on_metadata(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+async def _on_metadata(evt):
     try:
         data, name = await read_file("f-metadata")
         if not data: return
@@ -387,6 +416,15 @@ async def on_metadata(evt):
     except Exception as e: log(f"Metadata: {e}", True)
 
 async def on_excel(evt):
+    await busy_on('Reading the Excel...', '')
+    try:
+        r = _on_excel(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+async def _on_excel(evt):
     try:
         data, name = await read_file("f-excel")
         if not data: return
@@ -404,7 +442,16 @@ def parse_rows(text):
         out |= set(range(int(a), int(b or a) + 1))
     return out
 
-def generate_lines(evt):
+async def generate_lines(evt):
+    await busy_on('Building the report lines...', '')
+    try:
+        r = _generate_lines(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+def _generate_lines(evt):
     global selected
     try:
         if not (P.template and P.metadata and P.paper):
@@ -577,7 +624,16 @@ def render_preview(evt):
     P.title = el("rep-title").value or P.sheet
     el("preview-target").innerHTML = P.preview_html(bool(el("pv-suppress").checked), bool(el("pv-design").checked), th)
 
-def export_zip(evt):
+async def export_zip(evt):
+    await busy_on('Building the report zip...', '')
+    try:
+        r = _export_zip(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+def _export_zip(evt):
     try:
         name = el("rep-name").value.strip()
         data, s = P.build_zip(name, el("rep-folder").value, el("rep-title").value.strip() or None)
@@ -606,6 +662,15 @@ async def open_project(evt):
 
 # ---------------------------------------------------------------- tie-out
 async def run_tieout(evt):
+    await busy_on('Comparing the report with the Excel...', '')
+    try:
+        r = _run_tieout(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+async def _run_tieout(evt):
     try:
         if not (P.paper and P.sheet): log("Load the Excel and generate lines first (the source sheet).", True); return
         data, name = await read_file("f-export")
@@ -645,6 +710,15 @@ def s_files_ready():
         say("Great, all 3 files are in. <b>Now pick the sheet</b> you want as a report.")
 
 async def s_load(evt, kind):
+    await busy_on('Reading your file...', 'Your file stays on this computer.')
+    try:
+        r = _s_load(evt, kind)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+async def _s_load(evt, kind):
     tile = el("t-" + kind)
     try:
         data, name = await read_file("s-" + kind)
@@ -670,7 +744,16 @@ async def s_template(evt): await s_load(evt, "template")
 async def s_metadata(evt): await s_load(evt, "metadata")
 async def s_excel(evt): await s_load(evt, "excel")
 
-def s_pick_sheet(evt):
+async def s_pick_sheet(evt):
+    await busy_on('Building the lines...', '')
+    try:
+        r = _s_pick_sheet(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+def _s_pick_sheet(evt):
     btn = evt.target.closest("[data-sheet]")
     if not btn: return
     sheet = btn.dataset.sheet
@@ -709,7 +792,16 @@ def s_toggle(evt):
     snapshot(); l["include"] = bool(evt.target.checked)
     s_render(); render_lines()
 
-def s_download(evt):
+async def s_download(evt):
+    await busy_on('Building your report...', '')
+    try:
+        r = _s_download(evt)
+        if asyncio.iscoroutine(r): r = await r
+        return r
+    finally:
+        busy_off()
+
+def _s_download(evt):
     name = el("s-name").value.strip()
     if not name:
         say("Give the report a <b>name</b> first (step 4)."); return

@@ -16,7 +16,7 @@ Rules and file-format notes: see README.md ("How it works").
 """
 import base64, csv, html, io, itertools, json, re, uuid, zipfile
 
-ENGINE_VERSION = "0.2.0"
+ENGINE_VERSION = "0.2.1"
 SUPPORTED_SCHEMA = {"29"}
 
 DIMS = ['Entity', 'Department', 'Location', 'Event', 'Projects', 'Account', 'MIS', 'Future']
@@ -222,13 +222,13 @@ class Translator:
             base = t[:-1]
             if dim == 'Event' and len(base) == 1:
                 return f'E_{base}000'
-            if dim in PFX and self.md.exists(dim, PFX[dim] + base):
-                return PFX[dim] + base
+            if self.md.exists(dim, PFX.get(dim, '') + base) and (dim in PFX or dim == 'Future'):
+                return PFX.get(dim, '') + base
             warn.append(f'{dim} wildcard {t} has no EPM member - skipped')
             return None
         if dim == 'Entity':
             t = t.zfill(2)
-        return PFX[dim] + t
+        return PFX.get(dim, '') + t
 
     def parse(self, dim, raw, warn):
         s = (raw or '%').strip()
@@ -378,6 +378,12 @@ class ReportProject:
             if r in skip_rows:
                 continue
             label, fml = lab(r), str(f.cell(r, col_idx(L)).value or '')
+            if str(f.cell(r, cols['Department']).value or '').strip().lower() == 'department':
+                close()                                       # a repeated header row starts a new block
+                hl = lab(r)
+                if hl:
+                    section = {'label': hl, 'parts': []}
+                continue
             if not label and not fml and f.cell(r, cols['Department']).value in (None, ''):
                 close()                                       # a blank Excel row ends a section
                 continue
@@ -438,7 +444,12 @@ class ReportProject:
                 ln['warnings'].append(f'refers to Excel row {x}, which is not a line - treated as 0')
                 return '0'
             return '{%d}' % by_row[x]
-        return re.sub(rf'\$?{L}\$?(\d+)', rp, f).replace('()', '0')
+        out = re.sub(rf'\$?{L}\$?(\d+)', rp, f).replace('()', '0')
+        if re.search(r'[^\d\s+\-(){}.]', re.sub(r'\{\d+\}', '', out)):
+            ln['include'] = False
+            ln['note'] = f'Excel formula "{fml[:40]}" uses something the report cannot do - left out'
+            return ''
+        return out
 
     def find(self, lid):
         return next((l for l in self.lines if l['id'] == lid), None)
@@ -762,7 +773,7 @@ class ReportProject:
         for s in self.paper.sheets():
             try:
                 f, v, cols, head, label_col = self.paper.open(s)
-                n = sum(1 for r in range(head + 1, f.max_row + 1) if f.cell(r, cols['Department']).value not in (None, ''))
+                n = sum(1 for r in range(head + 1, f.max_row + 1) if str(f.cell(r, cols['Department']).value or '').strip().lower() not in ('', 'department'))
                 if n:
                     out.append({'sheet': s, 'lines': n})
             except EngineError:
