@@ -1,0 +1,1 @@
+v0.1.0 - First version: Files, Lines editor (include, rename, bold, reorder, add, delete, undo, edit filters/formulas), Preview with Excel values, Export import-ready zip, Tie-out, Console. Engine learned on DWTC PC Matrix reports (exclusions as subtraction rows, ledger companies, parent/child dedupe, formula extras).
