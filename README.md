@@ -37,7 +37,7 @@ Save your edits with **Save project** and reopen them later.
 - `%` → top member · `2230` → `D_2230` (prefixes C_, D_, P_, E_, M_, L_) · `4%` → `4000000` · `1%` (Event) → `E_1000` · `101%` → `M_101`.
 - `~X` (exclude) → hidden rows: **total minus X** (several excluded dimensions → inclusion–exclusion).
 - `X,…,~X` → X is removed (the GL exclusion wins). Parent + its own child in one list → child dropped (no double counting).
-- Company `%` leaves out companies on separate ledgers (default `C_13, C_18, C_19`); use *Entity override* for a line that comes from such a ledger.
+- Company `%` = **Total Entity** (nothing left out). If a pack's department lines exclude companies on another ledger (e.g. a SAR ledger), list them in Settings; use *Entity override* for a line that comes from such a ledger.
 - Extra terms on a GL cell (`=-Get_Balance(…)-P73`) are carried into the report formula.
 - Formulas are written out with `+` (Reports does not accept ranges).
 

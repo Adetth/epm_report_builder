@@ -16,7 +16,7 @@ Rules and file-format notes: see README.md ("How it works").
 """
 import base64, csv, html, io, itertools, json, re, uuid, zipfile
 
-ENGINE_VERSION = "0.3.0"
+ENGINE_VERSION = "0.3.1"
 SUPPORTED_SCHEMA = {"29"}
 
 DIMS = ['Entity', 'Department', 'Location', 'Event', 'Projects', 'Account', 'MIS', 'Future']
@@ -319,7 +319,7 @@ class ReportProject:
         self.sheet = None
         self.preview_headers = ['Q1', 'Q2', 'Q3', 'Q4']
         self.cube = 'RevOpex'
-        self.ledger_companies = ['C_13', 'C_18', 'C_19']
+        self.ledger_companies = []          # Company % = Total Entity, nothing left out (set in Settings if a sheet needs it)
         self._next = 1
 
     # ---------------------------------------------------------------- loading
@@ -415,7 +415,7 @@ class ReportProject:
                 filt = {d: str(f.cell(r, c).value).strip() for d, c in cols.items() if f.cell(r, c).value is not None}
                 ln = self.new_line('data', label or f'Row {r}', filters=filt, excel_row=r, values=vals(r),
                                    entity=entity_overrides.get(r, ''))
-                if 'saudi' in (label or '').lower() and (filt.get('Entity', '%') == '%') and not ln['entity']:
+                if self.ledger_companies and 'saudi' in (label or '').lower() and (filt.get('Entity', '%') == '%') and not ln['entity']:
                     ln['note'] = 'Label says Saudi but Company is % - if it comes from the SAR ledger set Entity = C_13'
                 if 'Get_Balance' in fml:
                     rest = re.sub(r'-?_xll\.\w*Get_Balance\([^)]*\)|-?GLW_Get_Balance\([^)]*\)', '', fml.lstrip('=')).strip()
@@ -845,7 +845,7 @@ class ReportProject:
             filt = {d: str(f.cell(row, c).value).strip() for d, c in cols.items() if f.cell(row, c).value is not None}
             lab = str(v.cell(row, label_col).value or '').strip()
             ent = ''
-            if 'saudi' in lab.lower() and filt.get('Entity', '%') == '%':
+            if self.ledger_companies and 'saudi' in lab.lower() and filt.get('Entity', '%') == '%':
                 ent = 'C_13'
                 warn.append(f'{sheet} row {row} "{lab}": treated as the SAR ledger (Entity C_13)')
             terms = [(sign, filt, ent, f'{sheet}!{row}')]
