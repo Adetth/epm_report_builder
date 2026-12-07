@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EPM Report Builder</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web"></script>
+<link rel="stylesheet" href="https://pyscript.net/releases/2024.1.1/core.css">
+<script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
+<style>
+:root{
+  --bg-body:#09090b;--bg-container:#18181b;--bg-panel:#27272a;--bg-panel-hover:#3f3f46;
+  --text-main:#f4f4f5;--text-muted:#a1a1aa;--border-color:#3f3f46;
+  --accent-primary:#6366f1;--accent-primary-hover:#4f46e5;--accent-success:#10b981;--accent-success-hover:#059669;
+  --accent-danger:#ef4444;--accent-warning:#f59e0b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg-body);color:var(--text-main);font-family:Inter,sans-serif;font-size:14px}
+header{display:flex;align-items:center;gap:14px;padding:16px 28px;border-bottom:1px solid var(--border-color);background:var(--bg-container)}
+header h1{font-size:18px;margin:0;font-weight:700}
+header .ver{color:var(--text-muted);font-size:12px}
+#status{margin-left:auto;color:var(--text-muted);font-size:13px;max-width:55%;text-align:right}
+.tabs{display:flex;gap:4px;padding:0 28px;background:var(--bg-container);border-bottom:1px solid var(--border-color)}
+.tab-btn{background:none;border:none;color:var(--text-muted);padding:12px 16px;cursor:pointer;font:500 14px Inter;border-bottom:2px solid transparent}
+.tab-btn:hover{color:var(--text-main)}
+.tab-btn.active{color:var(--text-main);border-bottom-color:var(--accent-primary)}
+.tab-content{display:none;padding:22px 28px}
+.tab-content.active{display:block}
+.card{background:var(--bg-container);border:1px solid var(--border-color);border-radius:12px;padding:18px;margin-bottom:16px}
+.card h3{margin:0 0 4px;font-size:15px}
+.card p.hint{margin:0 0 12px;color:var(--text-muted);font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+label.f{display:block;color:var(--text-muted);font-size:12px;margin:10px 0 4px}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--bg-body);color:var(--text-main);border:1px solid var(--border-color);border-radius:8px;padding:8px 10px;font:13px Inter}
+textarea{font-family:'JetBrains Mono',monospace}
+input[type=file]{color:var(--text-muted);font-size:13px}
+button{background:var(--bg-panel);color:var(--text-main);border:1px solid var(--border-color);border-radius:8px;padding:8px 14px;cursor:pointer;font:500 13px Inter;display:inline-flex;align-items:center;gap:6px}
+button:hover{background:var(--bg-panel-hover)}
+.btn-primary{background:var(--accent-primary);border:none}
+.btn-primary:hover{background:var(--accent-primary-hover)}
+.btn-green{background:var(--accent-success);border:none}
+.btn-green:hover{background:var(--accent-success-hover)}
+.btn-small{padding:4px 8px;font-size:12px;border-radius:6px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+.ok{background:rgba(16,185,129,.15);color:#34d399}.bad{background:rgba(239,68,68,.15);color:#f87171}.mid{background:rgba(245,158,11,.15);color:#fbbf24}
+.table-container{overflow:auto;max-height:62vh;border:1px solid var(--border-color);border-radius:10px}
+table.lines{border-collapse:collapse;width:100%;font-size:13px}
+table.lines th{position:sticky;top:0;background:var(--bg-body);color:var(--text-muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px;text-align:left;padding:9px 8px;border-bottom:1px solid var(--border-color);z-index:1}
+table.lines td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle}
+table.lines tr.sel td{background:rgba(99,102,241,.12)}
+table.lines tr.off td{opacity:.45}
+table.lines tr:hover td{background:rgba(255,255,255,.03)}
+table.lines input[type=text]{padding:4px 6px;font-size:13px}
+.kind{font:11px 'JetBrains Mono';padding:2px 6px;border-radius:4px;background:var(--bg-panel)}
+.k-data{color:#93c5fd}.k-formula{color:#fcd34d}.k-subtotal{color:#c4b5fd}.k-blank{color:#a1a1aa}
+.num{text-align:right;font-family:'JetBrains Mono';font-size:12px}
+.neg{color:#f87171}
+.def{color:var(--text-muted);font-size:12px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w{color:var(--accent-warning);cursor:help}
+.editor-dims{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+#console-output{width:100%;height:60vh;background:#000;color:#a3e635;font:12px 'JetBrains Mono';border-radius:10px;padding:12px}
+#preview-target{overflow:auto;max-height:70vh}
+.list{margin:8px 0 0;padding-left:18px;font-size:13px}.list li{margin:3px 0}
+.loading{position:fixed;inset:0;background:rgba(9,9,11,.85);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;z-index:9;font-size:15px}
+footer{color:var(--text-muted);font-size:12px;text-align:center;padding:16px}
+</style>
+</head>
+<body>
+<div class="loading" id="loading"><i class="ph ph-spinner-gap" style="font-size:32px"></i>Starting the Python engine in your browser&hellip;<span style="color:var(--text-muted);font-size:12px">First load takes ~20 s. Your files never leave this page.</span></div>
+
+<header>
+  <i class="ph-fill ph-table" style="font-size:24px;color:var(--accent-primary)"></i>
+  <h1>EPM Report Builder</h1><span class="ver" id="ver"></span>
+  <div id="status">Status: starting&hellip;</div>
+</header>
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('tab-files',this)"><i class="ph ph-folder-open"></i> 1. Files</button>
+  <button class="tab-btn" onclick="switchTab('tab-lines',this)"><i class="ph ph-rows"></i> 2. Lines</button>
+  <button class="tab-btn" onclick="switchTab('tab-preview',this)"><i class="ph ph-eye"></i> 3. Preview</button>
+  <button class="tab-btn" onclick="switchTab('tab-export',this)"><i class="ph ph-package"></i> 4. Export</button>
+  <button class="tab-btn" onclick="switchTab('tab-tieout',this)"><i class="ph ph-scales"></i> 5. Tie-out</button>
+  <button class="tab-btn" onclick="switchTab('tab-console',this)"><i class="ph ph-terminal-window"></i> Console</button>
+</div>
+
+<!-- 1. FILES -->
+<div id="tab-files" class="tab-content active">
+  <div class="grid3">
+    <div class="card">
+      <h3><i class="ph ph-file-zip"></i> Template report</h3>
+      <p class="hint">Migration export (zip) of an existing report with the columns, POV and styling you want. The new report copies its look.</p>
+      <input type="file" id="f-template" accept=".zip">
+      <label class="f">Report to copy</label><select id="template-select"><option value="">Load a zip first</option></select>
+      <div id="template-info" class="hint" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3><i class="ph ph-tree-structure"></i> Metadata export</h3>
+      <p class="hint">Application → Export Metadata (zip of dimension CSVs). Used to find member IDs and check they exist.</p>
+      <input type="file" id="f-metadata" accept=".zip">
+      <label class="f">Cube (plan type)</label><input type="text" id="cube" value="RevOpex">
+      <label class="f">Companies on separate ledgers (left out when Company = %)</label><input type="text" id="ledger" value="C_13, C_18, C_19">
+      <div id="metadata-info" class="hint" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h3><i class="ph ph-microsoft-excel-logo"></i> GL working paper</h3>
+      <p class="hint">The Excel with Get_Balance-style rows (Company, Department, Event, Project, Natural Account, MIS...).</p>
+      <input type="file" id="f-excel" accept=".xlsx,.xlsm">
+      <label class="f">Sheet</label><select id="sheet-select"><option value="">Load an Excel first</option></select>
+    </div>
+  </div>
+  <div class="card">
+    <h3><i class="ph ph-sliders"></i> How to read the sheet</h3>
+    <div class="grid3">
+      <div><label class="f">Column with the GL formulas (defines each line)</label><input type="text" id="value-col" value="P"></div>
+      <div><label class="f">Columns to show in the preview (comma separated)</label><input type="text" id="preview-cols" value="P,Q,R,S"></div>
+      <div><label class="f">Stop at Excel row (optional)</label><input type="number" id="last-row" placeholder="e.g. 74"></div>
+      <div><label class="f">Skip Excel rows (e.g. 60-63, 76)</label><input type="text" id="skip-rows"></div>
+      <div><label class="f">Entity overrides (row=member, e.g. 30=C_13)</label><input type="text" id="ent-over"></div>
+      <div style="display:flex;align-items:end"><button class="btn-primary" py-click="generate_lines"><i class="ph ph-magic-wand"></i> Generate lines from sheet</button></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3><i class="ph ph-floppy-disk"></i> Project file</h3>
+    <p class="hint">Save your edited lines and reopen them later (needs the same template, metadata and Excel loaded).</p>
+    <input type="file" id="f-project" accept=".json"> <button py-click="open_project"><i class="ph ph-folder-open"></i> Open project</button>
+    <button py-click="save_project"><i class="ph ph-download-simple"></i> Save project</button>
+  </div>
+</div>
+
+<!-- 2. LINES -->
+<div id="tab-lines" class="tab-content">
+  <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+    <button py-click="add_data"><i class="ph ph-plus"></i> Data line</button>
+    <button py-click="add_formula"><i class="ph ph-function"></i> Formula line</button>
+    <button py-click="add_subtotal"><i class="ph ph-sigma"></i> Subtotal</button>
+    <button py-click="add_blank"><i class="ph ph-minus"></i> Blank row</button>
+    <button py-click="undo"><i class="ph ph-arrow-counter-clockwise"></i> Undo</button>
+    <button py-click="revalidate"><i class="ph ph-check-circle"></i> Check</button>
+    <span id="lines-summary" style="margin-left:auto;color:var(--text-muted);font-size:13px"></span>
+  </div>
+  <div class="table-container"><table class="lines"><thead><tr>
+    <th>#</th><th>In</th><th>Kind</th><th style="min-width:260px">Label</th><th>Bold</th><th>Definition</th><th class="num" id="first-col-h">Value</th><th></th><th style="width:150px">Move / remove</th>
+  </tr></thead><tbody id="lines-body"><tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-muted)">Generate lines on the Files tab.</td></tr></tbody></table></div>
+  <div class="card" id="editor" style="margin-top:16px;display:none"></div>
+</div>
+
+<!-- 3. PREVIEW -->
+<div id="tab-preview" class="tab-content">
+  <div style="display:flex;gap:16px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
+    <label><input type="checkbox" id="pv-suppress" checked> Hide zero rows (like EPM)</label>
+    <label><input type="checkbox" id="pv-design"> Design view (show kinds, left-out lines, warnings)</label>
+    <span>Header <input type="color" id="pv-band" value="#343f4e"></span>
+    <span>Sub-header <input type="color" id="pv-sub" value="#7f7f7f"></span>
+    <span>Totals <input type="color" id="pv-tot" value="#f2f2f2"></span>
+    <button class="btn-primary" py-click="render_preview"><i class="ph ph-arrows-clockwise"></i> Refresh</button>
+  </div>
+  <p class="hint" style="color:var(--text-muted);font-size:12px;margin:0 0 10px">Numbers come from the Excel (the GL values), so after importing, the EPM report should show the same figures. Colours here are preview only in v0.1 &mdash; the exported report keeps the template's colours.</p>
+  <div id="preview-target"></div>
+</div>
+
+<!-- 4. EXPORT -->
+<div id="tab-export" class="tab-content">
+  <div class="grid2">
+    <div class="card">
+      <h3><i class="ph ph-package"></i> Build the import zip</h3>
+      <label class="f">New report name</label><input type="text" id="rep-name" placeholder="e.g. VSM PC Matrix FnB Revenue">
+      <label class="f">Folder (next to the template's folder)</label><input type="text" id="rep-folder" placeholder="e.g. VSM PC Matrix">
+      <label class="f">Title shown on the report</label><input type="text" id="rep-title" placeholder="e.g. Venue Management W.P - FnB Revenue">
+      <div style="margin-top:14px"><button class="btn-green" py-click="export_zip"><i class="ph ph-download-simple"></i> Check &amp; download zip</button></div>
+      <div id="export-result" style="margin-top:12px"></div>
+    </div>
+    <div class="card">
+      <h3><i class="ph ph-info"></i> Importing into EPM</h3>
+      <ol class="list">
+        <li>Import into a <b>test</b> environment first. Use a new report name, never overwrite a live one.</li>
+        <li>Close any open report designer tabs (avoids <code>ORA-00060 deadlock</code>).</li>
+        <li>Tools &rarr; Migration &rarr; Snapshots &rarr; Upload the zip &rarr; Import.</li>
+        <li>Open the report and preview. If a member shows "not found", re-select it in the designer (stale member ID).</li>
+        <li>Export the report to Excel and use the <b>Tie-out</b> tab.</li>
+      </ol>
+      <p class="hint" style="margin-top:12px">Oracle does not document editing report files this way. Always tie out before anyone uses the report.</p>
+    </div>
+  </div>
+</div>
+
+<!-- 5. TIE-OUT -->
+<div id="tab-tieout" class="tab-content">
+  <div class="card">
+    <h3><i class="ph ph-scales"></i> Compare the report with the Excel</h3>
+    <p class="hint">Export the imported report to Excel (not PDF) and load it here. The sheet loaded on the Files tab is the source.</p>
+    <div class="grid3">
+      <div><label class="f">Report Excel export</label><input type="file" id="f-export" accept=".xlsx"></div>
+      <div><label class="f">Excel columns to compare</label><input type="text" id="to-cols" value="K,L,M,N"></div>
+      <div><label class="f">Report column group</label><select id="to-offset"><option value="0">First (e.g. Actual)</option><option value="5">Second (e.g. Budget)</option></select></div>
+    </div>
+    <div style="margin-top:12px"><button class="btn-primary" py-click="run_tieout"><i class="ph ph-play"></i> Run tie-out</button></div>
+  </div>
+  <div id="tieout-result"></div>
+</div>
+
+<!-- CONSOLE -->
+<div id="tab-console" class="tab-content">
+  <textarea id="console-output" readonly></textarea>
+</div>
+
+<footer>Runs entirely in your browser &middot; no files are uploaded &middot; <span id="ver2"></span></footer>
+
+<script>
+function switchTab(id, btn){
+  document.querySelectorAll('.tab-content').forEach(e=>e.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(e=>e.classList.remove('active'));
+  document.getElementById(id).classList.add('active'); btn.classList.add('active');
+}
+function pickLine(id){ window.__pick && window.__pick(id); }
+</script>
+
+<py-config>
+packages = ["openpyxl"]
+[[fetch]]
+files = ["./report_engine.py"]
+</py-config>
+
+<script type="py">
+import sys, io, re, json, copy
+from pyscript import document, window
+from pyodide.ffi import to_js, create_proxy
+import report_engine as E
+
+class DOMConsole:
+    def write(self, msg):
+        el = document.getElementById("console-output")
+        if el:
+            el.value += msg
+            el.scrollTop = el.scrollHeight
+    def flush(self): pass
+sys.stdout = DOMConsole(); sys.stderr = DOMConsole()
+
+P = E.ReportProject()
+selected = None
+history = []
+
+def el(i): return document.getElementById(i)
+def esc(t): return E._esc(t)
+def log(msg, err=False):
+    el("status").innerHTML = ("<span style='color:#f87171'>" if err else "") + "Status: " + esc(msg) + ("</span>" if err else "")
+    print(("ERROR: " if err else "") + msg)
+
+def snapshot():
+    history.append(copy.deepcopy(P.lines))
+    if len(history) > 30: history.pop(0)
+
+async def read_file(input_id):
+    f = el(input_id).files
+    if f.length == 0: return None, None
+    buf = await f.item(0).arrayBuffer()
+    return bytes(window.Uint8Array.new(buf).to_py()), f.item(0).name
+
+def download(data, name, mime):
+    arr = window.Uint8Array.new(to_js(data))
+    blob = window.Blob.new([arr], {"type": mime})
+    url = window.URL.createObjectURL(blob)
+    a = document.createElement("a"); a.href = url; a.download = name
+    document.body.appendChild(a); a.click(); document.body.removeChild(a)
+    window.URL.revokeObjectURL(url)
+
+# ---------------------------------------------------------------- files
+async def on_template(evt):
+    try:
+        data, name = await read_file("f-template")
+        if not data: return
+        names = P.load_template(data)
+        el("template-select").innerHTML = "".join(f"<option>{esc(n)}</option>" for n in names)
+        on_template_pick(None)
+        log(f"Template zip loaded: {name} ({len(names)} report(s))")
+    except Exception as e: log(f"Template: {e}", True)
+
+def on_template_pick(evt):
+    try:
+        d = P.select_template(el("template-select").value)
+        badge = "<span class='pill ok'>format tested</span>" if d["supported"] else f"<span class='pill bad'>format v{d['schema']} not tested</span>"
+        el("template-info").innerHTML = f"{badge} &nbsp;{d['rows']} rows, folder <b>{esc(d['folder'])}</b>"
+        if not el("rep-folder").value: el("rep-folder").value = d["folder"]
+    except Exception as e: log(f"Template: {e}", True)
+
+async def on_metadata(evt):
+    try:
+        data, name = await read_file("f-metadata")
+        if not data: return
+        P.ledger_companies = [c.strip() for c in el("ledger").value.split(",") if c.strip()]
+        counts = P.load_metadata(data, el("cube").value.strip() or "RevOpex")
+        el("metadata-info").innerHTML = "<span class='pill ok'>loaded</span> " + ", ".join(f"{k} {v:,}" for k, v in counts.items())
+        log(f"Metadata loaded: {name}")
+    except Exception as e: log(f"Metadata: {e}", True)
+
+async def on_excel(evt):
+    try:
+        data, name = await read_file("f-excel")
+        if not data: return
+        log("Reading Excel...")
+        sheets = P.load_excel(data)
+        el("sheet-select").innerHTML = "".join(f"<option>{esc(s)}</option>" for s in sheets)
+        log(f"Excel loaded: {name} ({len(sheets)} sheets)")
+    except Exception as e: log(f"Excel: {e}", True)
+
+def parse_rows(text):
+    out = set()
+    for part in re.split(r"[,\s]+", text or ""):
+        if not part: continue
+        a, _, b = part.partition("-")
+        out |= set(range(int(a), int(b or a) + 1))
+    return out
+
+def generate_lines(evt):
+    global selected
+    try:
+        if not (P.template and P.metadata and P.paper):
+            log("Load the template, metadata and Excel first.", True); return
+        P.ledger_companies = [c.strip() for c in el("ledger").value.split(",") if c.strip()]
+        ov = {}
+        for part in re.split(r"[,\s]+", el("ent-over").value or ""):
+            if "=" in part:
+                r, m = part.split("=", 1); ov[int(r)] = m.strip()
+        lr = el("last-row").value
+        snapshot()
+        n = P.generate_lines(el("sheet-select").value, el("value-col").value or "P", el("preview-cols").value or "P",
+                             last_row=int(lr) if lr else None, skip_rows=parse_rows(el("skip-rows").value),
+                             entity_overrides=ov)
+        P.title = el("sheet-select").value
+        selected = None
+        render_lines(); render_preview(None)
+        if not el("rep-title").value: el("rep-title").value = el("sheet-select").value
+        log(f"{n} lines generated from '{P.sheet}'. Review them on the Lines tab.")
+    except Exception as e: log(f"Generate: {e}", True)
+
+# ---------------------------------------------------------------- lines table
+def fmtnum(x):
+    if abs(x) < 0.5: return "-"
+    s = f"{abs(x):,.0f}"
+    return f"<span class='neg'>({s})</span>" if x < 0 else s
+
+def to_hash(expr): return re.sub(r"\{(\d+)\}", r"#\1", expr or "")
+def from_hash(expr): return re.sub(r"#(\d+)", r"{\1}", expr or "")
+
+def definition(l):
+    if l["kind"] == "data":
+        f = l["filters"]
+        bits = [f"{k[:4]} {v}" for k, v in f.items() if v and v != "%"]
+        if l.get("entity"): bits.insert(0, f"Entity={l['entity']}")
+        return " · ".join(bits)
+    if l["kind"] == "formula": return to_hash(l["formula"]) + (f"  ({esc(l['note'])})" if l.get("note") else "")
+    if l["kind"] == "subtotal": return "sum of " + ", ".join(f"#{p}" for p in l["parts"])
+    return ""
+
+def render_lines():
+    body = el("lines-body")
+    if not P.lines:
+        body.innerHTML = "<tr><td colspan='9' style='text-align:center;padding:30px;color:var(--text-muted)'>No lines.</td></tr>"; return
+    errors, warns = P.validate()
+    vals = P.line_values()
+    el("first-col-h").innerText = (P.preview_headers or ["Value"])[0]
+    rows = []
+    for l in P.lines:
+        v = vals.get(l["id"], [0])
+        w = l["warnings"] + ([l["note"]] if l.get("note") else [])
+        wi = f"<span class='w' title='{esc(' | '.join(w))}'><i class='ph-fill ph-warning'></i></span>" if w else ""
+        cls = ("sel " if l["id"] == selected else "") + ("" if l["include"] else "off")
+        rows.append(f"""<tr class="{cls}" data-id="{l['id']}">
+<td style="color:var(--text-muted)">#{l['id']}</td>
+<td><input type="checkbox" data-act="include" {'checked' if l['include'] else ''}></td>
+<td><span class="kind k-{l['kind']}">{l['kind']}</span></td>
+<td><input type="text" data-act="label" value="{esc(l['label'])}"></td>
+<td><input type="checkbox" data-act="bold" {'checked' if l['bold'] else ''}></td>
+<td class="def" title="{esc(definition(l))}" data-act="pick" style="cursor:pointer">{esc(definition(l))}</td>
+<td class="num">{fmtnum(v[0]) if v else ''}</td><td>{wi}</td>
+<td><button class="btn-small" data-act="up">&uarr;</button> <button class="btn-small" data-act="down">&darr;</button>
+<button class="btn-small" data-act="edit"><i class="ph ph-pencil-simple"></i></button>
+<button class="btn-small" data-act="del"><i class="ph ph-trash"></i></button></td></tr>""")
+    body.innerHTML = "".join(rows)
+    n_in = sum(1 for l in P.lines if l["include"])
+    el("lines-summary").innerHTML = (f"{n_in} of {len(P.lines)} lines included · "
+        + (f"<span class='pill bad'>{len(errors)} error(s)</span> " if errors else "<span class='pill ok'>no errors</span> ")
+        + (f"<span class='pill mid'>{len(warns)} warning(s)</span>" if warns else ""))
+    render_editor()
+
+def line_from_event(evt):
+    tr = evt.target.closest("tr")
+    return P.find(int(tr.dataset.id)) if tr and tr.dataset.id else None
+
+def on_lines_change(evt):
+    l = line_from_event(evt)
+    if not l: return
+    act = evt.target.dataset.act
+    snapshot()
+    if act == "include": l["include"] = bool(evt.target.checked)
+    elif act == "bold": l["bold"] = bool(evt.target.checked)
+    elif act == "label": l["label"] = evt.target.value
+    render_lines()
+
+def on_lines_click(evt):
+    global selected
+    btn = evt.target.closest("[data-act]")
+    l = line_from_event(evt)
+    if not (btn and l): return
+    act = btn.dataset.act
+    if act in ("up", "down"):
+        snapshot(); P.move(l["id"], -1 if act == "up" else 1); render_lines()
+    elif act == "del":
+        snapshot(); P.delete(l["id"]); selected = None if selected == l["id"] else selected; render_lines()
+    elif act in ("edit", "pick"):
+        selected = l["id"]; render_lines()
+
+def render_editor():
+    box = el("editor")
+    l = P.find(selected) if selected else None
+    if not l:
+        box.style.display = "none"; return
+    box.style.display = "block"
+    h = f"<h3>Edit line #{l['id']} &mdash; {esc(l['label'])} <span class='kind k-{l['kind']}'>{l['kind']}</span></h3>"
+    if l["kind"] == "data":
+        h += "<p class='hint'>Same syntax as the GL sheet: % = all, 1% = starts with 1, ~X = exclude X, comma-separated lists.</p><div class='editor-dims'>"
+        names = [("Entity", "Company"), ("Department", "Department"), ("Location", "Location"), ("Event", "Event"),
+                 ("Projects", "Project"), ("Account", "Natural Account"), ("MIS", "MIS"), ("Future", "Future")]
+        for dim, nm in names:
+            h += f"<div><label class='f'>{nm}</label><input type='text' id='ed-{dim}' value='{esc(l['filters'].get(dim, '%'))}'></div>"
+        h += f"</div><label class='f'>Entity override (member, e.g. C_13 for a SAR-ledger line) &mdash; blank = use Company above</label><input type='text' id='ed-entity' value='{esc(l.get('entity',''))}'>"
+        h += f"<label class='f'>Adjustment (e.g. -#73 to subtract another line)</label><input type='text' id='ed-adjust' value='{esc(to_hash(l.get('adjust','')))}'>"
+    elif l["kind"] == "formula":
+        h += f"<label class='f'>Formula &mdash; use #id for lines, + - ( ) and numbers, e.g. #57-(#14+#15)</label><input type='text' id='ed-formula' value='{esc(to_hash(l['formula']))}'>"
+    elif l["kind"] == "subtotal":
+        h += f"<label class='f'>Lines to add up (#ids, comma separated)</label><input type='text' id='ed-parts' value='{esc(', '.join('#%d' % p for p in l['parts']))}'>"
+    if l["warnings"] or l.get("note"):
+        h += "<ul class='list'>" + "".join(f"<li class='w'>{esc(w)}</li>" for w in l["warnings"] + ([l["note"]] if l.get("note") else [])) + "</ul>"
+    h += "<div style='margin-top:12px;display:flex;gap:8px'><button class='btn-primary' id='ed-apply'><i class='ph ph-check'></i> Apply</button><button id='ed-close'>Close</button></div>"
+    box.innerHTML = h
+    el("ed-apply").addEventListener("click", create_proxy(apply_editor))
+    el("ed-close").addEventListener("click", create_proxy(close_editor))
+
+def apply_editor(evt):
+    l = P.find(selected)
+    if not l: return
+    snapshot()
+    if l["kind"] == "data":
+        for dim in E.DIMS:
+            v = el(f"ed-{dim}").value.strip()
+            if v and v != "%": l["filters"][dim] = v
+            else: l["filters"].pop(dim, None)
+        l["entity"] = el("ed-entity").value.strip()
+        adj = from_hash(el("ed-adjust").value.strip())
+        if adj: l["adjust"] = adj
+        else: l.pop("adjust", None)
+    elif l["kind"] == "formula":
+        l["formula"] = from_hash(el("ed-formula").value.strip()); l["include"] = True; l["note"] = ""
+    elif l["kind"] == "subtotal":
+        l["parts"] = [int(x) for x in re.findall(r"#?(\d+)", el("ed-parts").value)]
+    render_lines(); log(f"Line #{l['id']} updated.")
+
+def close_editor(evt):
+    global selected
+    selected = None; render_lines()
+
+def _add(kind):
+    global selected
+    if not P.template: log("Load a template first.", True); return
+    snapshot(); selected = P.add(kind, after_id=selected); render_lines()
+def add_data(evt): _add("data")
+def add_formula(evt): _add("formula")
+def add_subtotal(evt): _add("subtotal")
+def add_blank(evt): _add("blank")
+
+def undo(evt):
+    if history:
+        P.lines = history.pop(); render_lines(); log("Undone.")
+    else: log("Nothing to undo.")
+
+def revalidate(evt):
+    errors, warns = P.validate(); render_lines()
+    log(f"{len(errors)} error(s), {len(warns)} warning(s)." + (" " + errors[0] if errors else ""), bool(errors))
+
+# ---------------------------------------------------------------- preview / export / project
+def render_preview(evt):
+    if not P.lines: return
+    th = {"band": el("pv-band").value, "sub": el("pv-sub").value, "total_bg": el("pv-tot").value}
+    P.title = el("rep-title").value or P.sheet
+    el("preview-target").innerHTML = P.preview_html(bool(el("pv-suppress").checked), bool(el("pv-design").checked), th)
+
+def export_zip(evt):
+    try:
+        name = el("rep-name").value.strip()
+        data, s = P.build_zip(name, el("rep-folder").value, el("rep-title").value.strip() or None)
+        download(data, f"{name}.zip", "application/zip")
+        errors, warns = P.validate()
+        el("export-result").innerHTML = (f"<span class='pill ok'>built</span> <b>{esc(s['name'])}</b> in <code>{esc(s['folder'])}</code><br>"
+            f"{s['visible_lines']} visible lines, {s['rows']} rows incl. hidden helper rows, {s['bytes']:,} bytes"
+            + (f"<br><span class='pill mid'>{len(warns)} warning(s)</span> check them at tie-out" if warns else "")
+            + ("".join(f"<br><span class='pill bad'>note</span> {esc(e)}" for e in errors)))
+        log(f"Downloaded {name}.zip")
+    except Exception as e:
+        el("export-result").innerHTML = f"<span class='pill bad'>not built</span> {esc(e)}"; log(str(e), True)
+
+def save_project(evt):
+    if not P.lines: log("Nothing to save.", True); return
+    download(P.to_json().encode(), f"{(el('rep-name').value or P.sheet or 'report').strip()}.report.json", "application/json")
+    log("Project saved.")
+
+async def open_project(evt):
+    try:
+        data, name = await read_file("f-project")
+        if not data: return
+        snapshot(); P.from_json(data.decode()); render_lines(); render_preview(None)
+        log(f"Project {name} opened ({len(P.lines)} lines).")
+    except Exception as e: log(f"Open project: {e}", True)
+
+# ---------------------------------------------------------------- tie-out
+async def run_tieout(evt):
+    try:
+        if not (P.paper and P.sheet): log("Load the Excel and generate lines first (the source sheet).", True); return
+        data, name = await read_file("f-export")
+        if not data: log("Choose the report's Excel export.", True); return
+        r = E.tieout(data, P.paper, P.sheet, el("to-cols").value, int(el("to-offset").value))
+        rows = []
+        for o in r["rows"]:
+            st = {"ok": "<span class='pill ok'>OK</span>", "diff": "<span class='pill bad'>DIFF</span>",
+                  "check": "<span class='pill mid'>CHECK</span>", "nomatch": "<span class='pill'>–</span>"}[o["status"]]
+            rep = " / ".join(fmtnum(x or 0) for x in o["report"])
+            xl = " / ".join(fmtnum(x or 0) for x in o["excel"]) if o["excel"] else ""
+            df = " / ".join(fmtnum(x) for x in o["diff"]) if o["diff"] else ""
+            ex = esc(o.get("explain", "")) if o["status"] == "diff" else ("control check: should be 0" if o["status"] == "check" else ("no non-zero Excel line with this label" if o["status"] == "nomatch" else ""))
+            rows.append(f"<tr><td>{st}</td><td>{esc(o['label'])}</td><td class='num'>{rep}</td><td class='num'>{xl}</td><td class='num'>{df}</td><td style='font-size:12px;color:var(--text-muted)'>{ex}</td></tr>")
+        el("tieout-result").innerHTML = (f"<div class='card'><b>{r['compared']}</b> lines compared, "
+            + (f"<span class='pill bad'>{r['diffs']} differ</span>" if r['diffs'] else "<span class='pill ok'>all match</span>")
+            + "<div class='table-container' style='margin-top:10px'><table class='lines'><thead><tr><th></th><th>Line</th><th class='num'>Report</th><th class='num'>Excel</th><th class='num'>Difference</th><th>Explanation</th></tr></thead><tbody>"
+            + "".join(rows) + "</tbody></table></div></div>")
+        log(f"Tie-out: {r['compared']} lines, {r['diffs']} difference(s).")
+    except Exception as e: log(f"Tie-out: {e}", True)
+
+# ---------------------------------------------------------------- wiring
+el("f-template").addEventListener("change", create_proxy(on_template))
+el("template-select").addEventListener("change", create_proxy(on_template_pick))
+el("f-metadata").addEventListener("change", create_proxy(on_metadata))
+el("f-excel").addEventListener("change", create_proxy(on_excel))
+el("lines-body").addEventListener("change", create_proxy(on_lines_change))
+el("lines-body").addEventListener("click", create_proxy(on_lines_click))
+el("ver").innerText = "v" + E.ENGINE_VERSION; el("ver2").innerText = "engine v" + E.ENGINE_VERSION
+el("loading").style.display = "none"
+log("Ready. Load your three files on the Files tab.")
+</script>
+</body>
+</html>

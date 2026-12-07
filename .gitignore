@@ -1,0 +1,12 @@
+# Never commit client files
+*.zip
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+*.report.json
+*.pdf
+__pycache__/
+
+# Local test data (client files) - never pushed
+test_files/
